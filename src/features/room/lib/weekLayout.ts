@@ -117,7 +117,7 @@ export const assignLayouts = <T>(
     const higherLaneOverlaps = out.filter(
       (previous) =>
         previous.left > layout.left &&
-        startOf(item) - startOf(previous) >= STACKING_START_THRESHOLD_MINUTES &&
+        startOf(item) - startOf(previous) < STACKING_START_THRESHOLD_MINUTES &&
         overlapsInTime(previous)
     )
     if (higherLaneOverlaps.length > 0) {
