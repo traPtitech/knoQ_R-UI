@@ -28,7 +28,7 @@ describe('assignLayouts', () => {
     expect(input[0].id).toBe('later')
   })
 
-  it('stacks overlapping items when the previous item started at least 20 minutes earlier', () => {
+  it('stacks overlapping items when the previous item started at least 40 minutes earlier', () => {
     expect(
       layout([
         { id: 'earlier', start: 540, end: 620 },
@@ -36,7 +36,7 @@ describe('assignLayouts', () => {
       ])
     ).toEqual([
       { id: 'earlier', start: 540, end: 620, left: 0, right: 1, zIndex: 1 },
-      { id: 'later', start: 560, end: 630, left: 0, right: 1, zIndex: 2 }
+      { id: 'later', start: 560, end: 630, left: 1, right: 2, zIndex: 1 }
     ])
   })
 
@@ -69,16 +69,16 @@ describe('assignLayouts', () => {
   it('stacks above the highest z-index among all overlapping items', () => {
     expect(
       layout([
-        { id: 'first', start: 540, end: 620 },
-        { id: 'second', start: 555, end: 620 },
-        { id: 'third', start: 565, end: 620 },
-        { id: 'fourth', start: 580, end: 620 }
+        { id: 'first', start: 540, end: 660 },
+        { id: 'second', start: 560, end: 620 },
+        { id: 'third', start: 580, end: 660 },
+        { id: 'fourth', start: 620, end: 660 }
       ])
     ).toEqual([
-      { id: 'first', start: 540, end: 620, left: 0, right: 1, zIndex: 1 },
-      { id: 'second', start: 555, end: 620, left: 1, right: 2, zIndex: 1 },
-      { id: 'third', start: 565, end: 620, left: 0, right: 1, zIndex: 2 },
-      { id: 'fourth', start: 580, end: 620, left: 1, right: 2, zIndex: 3 }
+      { id: 'first', start: 540, end: 660, left: 0, right: 1, zIndex: 1 },
+      { id: 'second', start: 560, end: 620, left: 1, right: 2, zIndex: 1 },
+      { id: 'third', start: 580, end: 660, left: 0, right: 1, zIndex: 2 },
+      { id: 'fourth', start: 620, end: 660, left: 0, right: 2, zIndex: 3 }
     ])
   })
 
@@ -87,12 +87,12 @@ describe('assignLayouts', () => {
       layout([
         { id: 'first', start: 540, end: 580 },
         { id: 'second', start: 545, end: 610 },
-        { id: 'third', start: 590, end: 620 }
+        { id: 'third', start: 580, end: 620 }
       ])
     ).toEqual([
       { id: 'first', start: 540, end: 580, left: 0, right: 1, zIndex: 1 },
       { id: 'second', start: 545, end: 610, left: 1, right: 2, zIndex: 1 },
-      { id: 'third', start: 590, end: 620, left: 0, right: 1, zIndex: 1 }
+      { id: 'third', start: 580, end: 620, left: 0, right: 1, zIndex: 1 }
     ])
   })
 })
