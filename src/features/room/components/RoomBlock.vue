@@ -80,7 +80,7 @@ const segments = computed<Segment[]>(() => {
       <div
         v-for="seg in segments"
         :key="seg.id"
-        class="absolute flex flex-col justify-center gap-px overflow-hidden px-2 py-1"
+        class="absolute left-0 w-full flex flex-col justify-center gap-px overflow-hidden px-2 py-1"
         :class="
           seg.exclusive
             ? 'bg-room-exclusive-bg b-y-1 b-y-room-exclusive-border b-y-solid'
@@ -88,9 +88,7 @@ const segments = computed<Segment[]>(() => {
         "
         :style="{
           top: `${seg.top}px`,
-          height: `${seg.height}px`,
-          left: `0`,
-          width: `100%`
+          height: `${seg.height}px`
         }"
       >
       </div>
