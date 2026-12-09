@@ -89,19 +89,10 @@ const segments = computed<Segment[]>(() => {
         :style="{
           top: `${seg.top}px`,
           height: `${seg.height}px`,
-          left: `${(seg.lane / seg.lanes) * 100}%`,
-          width: `${(1 / seg.lanes) * 100}%`
+          left: `0`,
+          width: `100%`
         }"
       >
-        <span
-          class="block overflow-hidden text-ellipsis whitespace-nowrap text-left text-xs font-bold"
-          :class="
-            seg.exclusive
-              ? 'text-room-exclusive-fg'
-              : 'text-surface-accent-strong'
-          "
-          >{{ seg.name }}</span
-        >
       </div>
     </div>
     <div
