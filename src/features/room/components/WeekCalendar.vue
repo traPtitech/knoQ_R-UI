@@ -61,8 +61,8 @@ const blocksPerDay = computed<LaidOutBlock[][]>(() =>
         room: it.room,
         top,
         height: Math.max(30, bottom - top),
-        leftPct: (it.left / laneCount) * 100 + 10*(it.zIndex-1),
-        widthPct: widthPct - 10*(it.zIndex-1),
+        leftPct: (it.left / laneCount) * 100 + 10 * (it.zIndex - 1),
+        widthPct: widthPct - 10 * (it.zIndex - 1),
         zIndex: it.zIndex
       }
     })

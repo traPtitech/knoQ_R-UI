@@ -90,8 +90,7 @@ const segments = computed<Segment[]>(() => {
           top: `${seg.top}px`,
           height: `${seg.height}px`
         }"
-      >
-      </div>
+      ></div>
     </div>
     <div
       class="absolute left-1 right-0 top-0 z-30 flex items-baseline gap-1 px-2 py-1"
