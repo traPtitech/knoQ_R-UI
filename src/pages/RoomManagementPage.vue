@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import AppHeader from '/@/components/AppHeader.vue'
 import AlertBox from '/@/components/UI/AlertBox.vue'
 import PrimaryButton from '/@/components/UI/Button/PrimaryButton.vue'
 import TextareaField from '/@/components/UI/Form/TextareaField.vue'
@@ -197,7 +196,6 @@ const submitCsv = async () => {
 </script>
 
 <template>
-  <AppHeader />
   <main class="grid mx-auto max-w-5xl gap-8 p-4 pb-12">
     <div>
       <p class="mb-1 text-sm text-text-secondary">進捗部屋</p>
