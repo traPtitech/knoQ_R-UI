@@ -13,6 +13,7 @@ const props = defineProps<{
   height: number
   leftPct: number
   widthPct: number
+  zIndex: number
 }>()
 
 defineEmits<{
@@ -60,12 +61,13 @@ const segments = computed<Segment[]>(() => {
 <template>
   <button
     type="button"
-    class="absolute cursor-pointer overflow-hidden b-1 b-room-open-border rd-2 b-solid bg-surface-accent-soft transition-all duration-100 hover:z-50 hover:shadow-sm hover:brightness-98"
+    class="absolute z-[var(--room-layout-z-index)] cursor-pointer overflow-hidden b-1 b-room-open-border rd-2 b-solid bg-surface-accent-soft transition-all duration-100 hover:z-50 hover:shadow-sm hover:brightness-98"
     :style="{
       top: `${top}px`,
       height: `${height}px`,
       left: `calc(${leftPct}% + 2px)`,
-      width: `calc(${widthPct}% - 4px)`
+      width: `calc(${widthPct}% - 4px)`,
+      '--room-layout-z-index': zIndex
     }"
     @click="
       (e) => $emit('click', { room, anchorEl: e.currentTarget as HTMLElement })
@@ -78,7 +80,7 @@ const segments = computed<Segment[]>(() => {
       <div
         v-for="seg in segments"
         :key="seg.id"
-        class="absolute flex flex-col justify-center gap-px overflow-hidden px-2 py-1"
+        class="absolute left-0 w-full flex flex-col justify-center gap-px overflow-hidden px-2 py-1"
         :class="
           seg.exclusive
             ? 'bg-room-exclusive-bg b-y-1 b-y-room-exclusive-border b-y-solid'
@@ -86,21 +88,9 @@ const segments = computed<Segment[]>(() => {
         "
         :style="{
           top: `${seg.top}px`,
-          height: `${seg.height}px`,
-          left: `${(seg.lane / seg.lanes) * 100}%`,
-          width: `${(1 / seg.lanes) * 100}%`
+          height: `${seg.height}px`
         }"
-      >
-        <span
-          class="block overflow-hidden text-ellipsis whitespace-nowrap text-left text-xs font-bold"
-          :class="
-            seg.exclusive
-              ? 'text-room-exclusive-fg'
-              : 'text-surface-accent-strong'
-          "
-          >{{ seg.name }}</span
-        >
-      </div>
+      ></div>
     </div>
     <div
       class="absolute left-1 right-0 top-0 z-30 flex items-baseline gap-1 px-2 py-1"
