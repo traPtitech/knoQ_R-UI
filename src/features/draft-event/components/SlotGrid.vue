@@ -31,14 +31,15 @@ const groupedSlots = computed(() => {
 
 const dates = computed(() => Array.from(groupedSlots.value.keys()).sort())
 
+// 候補を後から追加すると日付ごとに時間帯が異なりうるため，全日付の時刻を行にする．
 const timeSlots = computed(() => {
-  const firstDate = dates.value[0]
-  if (!firstDate) return []
-  const slots = groupedSlots.value.get(firstDate) || []
-  return slots.map((s) => ({
-    start: s.timeStart.split('T')[1].substring(0, 5),
-    end: s.timeEnd.split('T')[1].substring(0, 5)
-  }))
+  const rows = new Map<string, { start: string; end: string }>()
+  for (const slot of props.slots) {
+    const start = slot.timeStart.split('T')[1].substring(0, 5)
+    if (rows.has(start)) continue
+    rows.set(start, { start, end: slot.timeEnd.split('T')[1].substring(0, 5) })
+  }
+  return [...rows.values()].sort((a, b) => a.start.localeCompare(b.start))
 })
 
 const formatDate = (dateStr: string) => {
@@ -171,8 +172,11 @@ const clearAll = () => {
                   : '',
                 rowIndex < timeSlots.length - 1
                   ? 'border-b border-border-secondary'
-                  : ''
+                  : '',
+                getSlot(date, time.start) ? '' : 'bg-surface-secondary'
               ]"
+              :data-empty="getSlot(date, time.start) ? undefined : ''"
+              :title="getSlot(date, time.start) ? undefined : '候補なし'"
             >
               <button
                 v-if="getSlot(date, time.start)"
