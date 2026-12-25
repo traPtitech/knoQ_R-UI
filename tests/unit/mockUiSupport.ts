@@ -44,6 +44,7 @@ afterEach(() => {
   wrappers.forEach((wrapper) => wrapper.unmount())
   wrappers = []
   environment.server.resetHandlers()
+  environment.server.events.removeAllListeners()
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -57,6 +58,7 @@ export const mountPage = async (
     history: createMemoryHistory(),
     routes: [
       { path: '/draft-events', name: 'DraftEventList', component },
+      { path: '/draft-events/new', name: 'create_draft_event', component },
       { path: '/draft-events/:id', name: 'DraftEventDetail', component },
       { path: '/draft-events/:id/manage', name: 'DraftEventManage', component },
       { path: '/events/new', name: 'create_event', component },
@@ -72,6 +74,19 @@ export const mountPage = async (
   })
   wrappers.push(wrapper)
   return { wrapper, router, pinia }
+}
+
+export const recordRequests = () => {
+  const requests: { method: string; path: string; body: unknown }[] = []
+  environment.server.events.on('request:start', async ({ request }) => {
+    const text = await request.clone().text()
+    requests.push({
+      method: request.method,
+      path: new URL(request.url).pathname,
+      body: text ? (JSON.parse(text) as unknown) : undefined
+    })
+  })
+  return requests
 }
 
 export const clickButton = async (wrapper: VueWrapper, label: string) => {
