@@ -25,6 +25,14 @@ const draftInput = z.object({
   invitees: z.array(z.string().min(1)).default([]),
   tags: z.array(z.object({ name: z.string().trim().min(1) })).default([])
 })
+const draftUpdateInput = z.object({
+  name: z.string().trim().min(1).optional(),
+  description: z.string().optional(),
+  open: z.boolean().optional(),
+  deadline: isoDate.optional(),
+  additionalCandidateSlots: z.array(timeRange).optional(),
+  invitees: z.array(z.string().min(1)).optional()
+})
 const availabilityInput = z.object({
   slotIds: z.array(z.string()),
   comment: z.string().nullable().optional()
@@ -112,6 +120,44 @@ export const createDraftHandlers = (context: MockContext): RequestHandler[] => {
       return draft
         ? HttpResponse.json(draft)
         : mockError('日程調整が見つかりません', 404)
+    }),
+    http.patch(mockApiUrl('/draft-events/:id'), async ({ params, request }) => {
+      const draft = findDraft(params.id)
+      if (!draft) return mockError('日程調整が見つかりません', 404)
+      // 実APIの仕様（締切後は403）に合わせる．モックの現在時刻は基準日時とする．
+      if (
+        draft.status !== 'open' ||
+        Date.parse(draft.deadline) <= Date.parse(mockDate(context))
+      )
+        return mockError('締切後または確定済みの日程調整は編集できません', 403)
+      const parsed = draftUpdateInput.safeParse(await readJson(request))
+      if (!parsed.success)
+        return mockError('日程調整の入力内容を確認してください')
+      const { additionalCandidateSlots = [], ...input } = parsed.data
+      if (input.invitees && !input.invitees.every(hasUser))
+        return mockError('指定したユーザーが存在しません')
+      const slotKey = (slot: { timeStart: string; timeEnd: string }) =>
+        `${Date.parse(slot.timeStart)}/${Date.parse(slot.timeEnd)}`
+      const known = new Set(draft.candidateSlots.map(slotKey))
+      const added = additionalCandidateSlots.filter((slot) => {
+        const key = slotKey(slot)
+        if (known.has(key)) return false
+        known.add(key)
+        return true
+      })
+      Object.assign(draft, {
+        ...input,
+        ...(input.invitees && { invitees: [...new Set(input.invitees)] }),
+        candidateSlots: [
+          ...draft.candidateSlots,
+          ...added.map((slot) => ({
+            ...slot,
+            slotId: context.faker.string.uuid()
+          }))
+        ],
+        updatedAt: mockDate(context)
+      })
+      return HttpResponse.json(draft)
     }),
     http.delete(mockApiUrl('/draft-events/:id'), ({ params }) => {
       if (!findDraft(params.id))

@@ -4,6 +4,7 @@ import type {
   RequestAvailability,
   RequestCandidateSlot,
   RequestDraftEvent,
+  RequestDraftEventUpdate,
   ResponseAvailability,
   ResponseDraftEvent,
   ResponseDraftEventDetail,
@@ -33,6 +34,14 @@ export interface DraftPaths {
   '/draft-events/{id}': {
     get: {
       parameters: DraftParameter
+      responses: {
+        200: JsonResponse<ResponseDraftEventDetail>
+      } & ErrorResponses
+    }
+    // 送った項目だけを変える部分更新．候補は追加分だけを送る．
+    patch: {
+      parameters: DraftParameter
+      requestBody: JsonBody<RequestDraftEventUpdate>
       responses: {
         200: JsonResponse<ResponseDraftEventDetail>
       } & ErrorResponses
