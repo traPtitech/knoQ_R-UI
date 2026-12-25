@@ -88,6 +88,10 @@ describe('create draft page', () => {
   })
 })
 
+const { default: DraftEventDetail } =
+  await import('/@/pages/DraftEventDetail.vue')
+const { default: DraftEventManage } =
+  await import('/@/pages/DraftEventManage.vue')
 const { default: EditDraftEvent } = await import('/@/pages/EditDraftEvent.vue')
 const { http, HttpResponse } = await import('msw')
 const { mockApiUrl } = await import('/@/mocks/http')
@@ -121,8 +125,64 @@ const nonAdminOpen = () =>
 const adminWithStatus = (status: 'closed' | 'confirmed') =>
   findDraft((draft, isAdmin) => isAdmin && draft.status === status)
 
+const editLink = (wrapper: VueWrapper) =>
+  wrapper.findAll('a').find((link) => link.text() === '編集')
+
 const patches = (requests: ReturnType<typeof recordRequests>) =>
   requests.filter((item) => item.method === 'PATCH')
+
+describe('edit entry points (P1)', () => {
+  it('shows the edit link on detail and manage only for an editable admin draft', async () => {
+    const draft = editable()
+    const { wrapper: detail } = await mountPage(
+      DraftEventDetail,
+      `/draft-events/${draft.draftEventId}`
+    )
+    await vi.waitFor(() => expect(editLink(detail)).toBeDefined())
+    expect(editLink(detail)!.attributes('href')).toBe(
+      `/draft-events/${draft.draftEventId}/edit`
+    )
+    detail.unmount()
+
+    const { wrapper: manage } = await mountPage(
+      DraftEventManage,
+      `/draft-events/${draft.draftEventId}/manage`
+    )
+    await vi.waitFor(() => expect(editLink(manage)).toBeDefined())
+    expect(editLink(manage)!.attributes('href')).toBe(
+      `/draft-events/${draft.draftEventId}/edit?from=manage`
+    )
+  })
+
+  it.each([
+    ['a non-admin', nonAdminOpen],
+    ['a closed draft', () => adminWithStatus('closed')],
+    ['a confirmed draft', () => adminWithStatus('confirmed')]
+  ] as const)('hides the edit link for %s', async (_, pick) => {
+    const draft = pick()
+    const { wrapper } = await mountPage(
+      DraftEventDetail,
+      `/draft-events/${draft.draftEventId}`
+    )
+    await vi.waitFor(() => expect(wrapper.text()).toContain(draft.name))
+    await vi.waitFor(() => expect(wrapper.text()).not.toContain('読み込み中'))
+    expect(editLink(wrapper)).toBeUndefined()
+  })
+
+  it.each(['closed', 'confirmed'] as const)(
+    'hides the edit link on manage for a %s draft',
+    async (status) => {
+      const draft = adminWithStatus(status)
+      const { wrapper } = await mountPage(
+        DraftEventManage,
+        `/draft-events/${draft.draftEventId}/manage`
+      )
+      await vi.waitFor(() => expect(wrapper.text()).toContain('基本情報'))
+      expect(wrapper.text()).toContain(draft.name)
+      expect(editLink(wrapper)).toBeUndefined()
+    }
+  )
+})
 
 describe('edit page guards (P2)', () => {
   it.each([

@@ -11,6 +11,7 @@ import { useAvailability } from '/@/features/draft-event/composables/useAvailabi
 import { useSchedulingResults } from '/@/features/draft-event/composables/useSchedulingResults'
 import { useUsers } from '/@/features/user/composables/useUsers'
 import { useMe } from '/@/features/user/composables/useMe'
+import { canEditDraftEvent } from '/@/features/draft-event/permissions'
 
 const route = useRoute()
 const {
@@ -87,6 +88,12 @@ const isAdmin = computed(() => {
   if (!currentDraftEvent.value || !me.value?.userId) return false
   return currentDraftEvent.value.admins.includes(me.value.userId)
 })
+
+const canEdit = computed(
+  () =>
+    !!currentDraftEvent.value &&
+    canEditDraftEvent(currentDraftEvent.value, me.value?.userId, Date.now())
+)
 
 const canVote = computed(() => {
   if (!currentDraftEvent.value || !me.value?.userId) return false
@@ -173,17 +180,26 @@ const onSubmit = async () => {
       日程調整が見つかりません
     </div>
     <div v-else class="grid gap-6">
-      <div class="flex items-center justify-between">
-        <h2 h2>{{ currentDraftEvent.name }}</h2>
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3">
+          <h2 h2>{{ currentDraftEvent.name }}</h2>
+          <DraftEventStatusBadge :status="displayStatus" />
+        </div>
+        <div v-if="isAdmin" class="flex items-center gap-2">
           <RouterLink
-            v-if="isAdmin"
+            v-if="canEdit"
+            :to="{ name: 'EditDraftEvent', params: { id: draftEventId } }"
+            class="flex btn-secondary items-center gap-1"
+          >
+            <span i-mdi:pencil class="block" />
+            編集
+          </RouterLink>
+          <RouterLink
             :to="{ name: 'DraftEventManage', params: { id: draftEventId } }"
-            class="text-sm text-surface-accent-primary hover:underline"
+            class="flex btn-secondary items-center gap-1"
           >
             管理画面へ
           </RouterLink>
-          <DraftEventStatusBadge :status="displayStatus" />
         </div>
       </div>
 
