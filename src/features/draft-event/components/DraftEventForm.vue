@@ -10,21 +10,28 @@ import SelectMenu from '/@/components/UI/SelectMenu.vue'
 import UserIcon from '/@/components/UI/UserIcon.vue'
 import { useGroups } from '/@/features/group/composables/useGroups'
 import { useUsers } from '/@/features/user/composables/useUsers'
-import type {
-  DraftEventFormErrors,
-  DraftEventFormValues
+import {
+  existingDates,
+  existingTimeRange,
+  type DraftEventFormErrors,
+  type DraftEventFormMode,
+  type DraftEventFormValues
 } from '/@/features/draft-event/forms/draftEventForm'
+import type { ResponseCandidateSlot } from '/@/features/draft-event/types'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
+    mode: DraftEventFormMode
     submitLabel: string
     errors?: DraftEventFormErrors
+    existingSlots?: ResponseCandidateSlot[]
     submitting?: boolean
     statusMessage?: string
     isError?: boolean
   }>(),
   {
     errors: () => ({}),
+    existingSlots: () => [],
     submitting: false,
     statusMessage: '',
     isError: false
@@ -51,6 +58,8 @@ onMounted(async () => {
     isLoading.value = false
   }
 })
+
+const isEdit = computed(() => props.mode === 'edit')
 
 const adminItems = getUserSelectItems(computed(() => form.value.admins))
 const inviteeItems = getUserSelectItems(computed(() => form.value.invitees))
@@ -86,6 +95,14 @@ const addGroupMembers = (item: { id: string; name: string }) => {
     .filter((id) => !form.value.invitees.includes(id))
     .forEach((id) => form.value.invitees.push(id))
 }
+
+const fixedTimeRange = computed(() =>
+  isEdit.value ? existingTimeRange(props.existingSlots) : null
+)
+
+const lockedDates = computed(() =>
+  isEdit.value ? existingDates(props.existingSlots) : []
+)
 </script>
 
 <template>
@@ -149,7 +166,16 @@ const addGroupMembers = (item: { id: string; name: string }) => {
     <div grid gap-6 card>
       <h3 h3>候補日時</h3>
 
-      <div grid gap-4>
+      <p v-if="isEdit" class="text-sm text-text-secondary">
+        登録済みの候補日は変更・削除できません。候補日の追加だけができます。
+      </p>
+
+      <p v-if="fixedTimeRange" class="text-sm" data-testid="fixed-time-range">
+        <span class="text-text-secondary">時間枠:</span>
+        {{ fixedTimeRange.timeStart }}〜{{ fixedTimeRange.timeEnd }}
+      </p>
+
+      <div v-else grid gap-4>
         <h5 h5>時間枠</h5>
         <div class="flex items-center gap-4">
           <TimeSelector v-model="form.timeStart" label="開始" />
@@ -165,7 +191,7 @@ const addGroupMembers = (item: { id: string; name: string }) => {
         </p>
       </div>
 
-      <div grid gap-2>
+      <div v-if="!isEdit" grid gap-2>
         <h5 h5>候補日の指定方法</h5>
         <div class="flex gap-2">
           <!-- TODO: このボタンはコンポーネント化する？ -->
@@ -198,8 +224,12 @@ const addGroupMembers = (item: { id: string; name: string }) => {
         </div>
       </div>
 
-      <div v-if="form.dateSelectionMode === 'calendar'" grid gap-1>
-        <MultiDatePicker v-model="form.candidateDates" label="候補日" />
+      <div v-if="isEdit || form.dateSelectionMode === 'calendar'" grid gap-1>
+        <MultiDatePicker
+          v-model="form.candidateDates"
+          label="候補日"
+          :locked-dates="lockedDates"
+        />
         <p v-if="errors.candidateDates" class="text-xs text-status-error">
           {{ errors.candidateDates }}
         </p>
@@ -212,7 +242,7 @@ const addGroupMembers = (item: { id: string; name: string }) => {
       </div>
     </div>
 
-    <div grid gap-6 card>
+    <div v-if="!isEdit" grid gap-6 card>
       <h3 h3>管理者</h3>
       <div grid gap-4>
         <div v-if="form.admins.length > 0" class="flex flex-wrap gap-2">
@@ -288,6 +318,7 @@ const addGroupMembers = (item: { id: string; name: string }) => {
     </div>
 
     <div class="flex items-center gap-4">
+      <slot name="actions" />
       <PrimaryButton :disabled="submitting" @click="emit('submit')">
         {{ submitLabel }}
       </PrimaryButton>

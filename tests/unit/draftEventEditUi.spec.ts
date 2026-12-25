@@ -12,6 +12,7 @@ const { default: CreateDraftEvent } =
   await import('/@/pages/CreateDraftEvent.vue')
 const { default: MultiDatePicker } =
   await import('/@/components/UI/Form/MultiDatePicker.vue')
+const { default: SelectMenu } = await import('/@/components/UI/SelectMenu.vue')
 const { context } = environment
 
 const chooseDates = async (wrapper: VueWrapper, dates: string[]) => {
@@ -84,5 +85,268 @@ describe('create draft page', () => {
       ],
       tags: []
     })
+  })
+})
+
+const { default: EditDraftEvent } = await import('/@/pages/EditDraftEvent.vue')
+const { http, HttpResponse } = await import('msw')
+const { mockApiUrl } = await import('/@/mocks/http')
+const {
+  buildCandidateSlots,
+  excludeExistingSlots,
+  existingDates,
+  existingTimeRange
+} = await import('/@/features/draft-event/forms/draftEventForm')
+
+const now = () => Date.parse(environment.context.options.now)
+const findDraft = (
+  predicate: (
+    draft: (typeof context.state.draftEvents)[number],
+    isAdmin: boolean
+  ) => boolean
+) =>
+  context.state.draftEvents.find((draft) =>
+    predicate(draft, draft.admins.includes(context.state.currentUserId))
+  )!
+const editable = () =>
+  findDraft(
+    (draft, isAdmin) =>
+      isAdmin && draft.status === 'open' && Date.parse(draft.deadline) > now()
+  )
+const nonAdminOpen = () =>
+  findDraft(
+    (draft, isAdmin) =>
+      !isAdmin && draft.status === 'open' && Date.parse(draft.deadline) > now()
+  )
+const adminWithStatus = (status: 'closed' | 'confirmed') =>
+  findDraft((draft, isAdmin) => isAdmin && draft.status === status)
+
+const patches = (requests: ReturnType<typeof recordRequests>) =>
+  requests.filter((item) => item.method === 'PATCH')
+
+describe('edit page guards (P2)', () => {
+  it.each([
+    ['a non-admin', () => nonAdminOpen().draftEventId, '管理者のみ'],
+    [
+      'a closed draft',
+      () => adminWithStatus('closed').draftEventId,
+      '編集できません'
+    ],
+    [
+      'a confirmed draft',
+      () => adminWithStatus('confirmed').draftEventId,
+      '編集できません'
+    ],
+    ['a missing draft', () => 'missing', '見つかりません']
+  ] as const)(
+    'shows guidance without a form for %s',
+    async (_, pickId, message) => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      const requests = recordRequests()
+      const { wrapper } = await mountPage(
+        EditDraftEvent,
+        `/draft-events/${pickId()}/edit`
+      )
+      await vi.waitFor(() => expect(wrapper.text()).toContain(message))
+      expect(wrapper.find('#event-name').exists()).toBe(false)
+      expect(patches(requests)).toHaveLength(0)
+    }
+  )
+})
+
+const openEditor = async (path: string) => {
+  const requests = recordRequests()
+  const mounted = await mountPage(EditDraftEvent, path)
+  await vi.waitFor(() =>
+    expect(mounted.wrapper.find('#event-name').exists()).toBe(true)
+  )
+  return { ...mounted, requests }
+}
+
+describe('editing a draft (P3, P4, P5)', () => {
+  it('prefills current values, locks existing dates and the time range, and sends only changes and new slots', async () => {
+    const draft = editable()
+    const before = structuredClone(draft)
+    const answersBefore = structuredClone(
+      context.state.availabilities.filter(
+        (answer) => answer.draftEventId === draft.draftEventId
+      )
+    )
+    const { wrapper, router, requests } = await openEditor(
+      `/draft-events/${draft.draftEventId}/edit`
+    )
+    expect(wrapper.get('#event-name').element.value).toBe(draft.name)
+    const picker = wrapper.findComponent(MultiDatePicker)
+    expect(picker.props('lockedDates')).toEqual(
+      existingDates(draft.candidateSlots)
+    )
+    expect(picker.findAll('[data-locked]')).toHaveLength(
+      existingDates(draft.candidateSlots).length
+    )
+
+    const range = existingTimeRange(draft.candidateSlots)!
+    expect(wrapper.find('select[aria-label="開始"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="fixed-time-range"]').text()).toContain(
+      `${range.timeStart}〜${range.timeEnd}`
+    )
+
+    const lastDate = draft.candidateSlots
+      .map((slot) => slot.timeStart.slice(0, 10))
+      .sort()
+      .at(-1)!
+    const newDate = new Date(Date.parse(`${lastDate}T00:00:00Z`) + 86_400_000)
+      .toISOString()
+      .slice(0, 10)
+    const requested = buildCandidateSlots(
+      [lastDate, newDate],
+      range.timeStart,
+      range.timeEnd
+    )
+    const expectedSlots = excludeExistingSlots(requested, draft.candidateSlots)
+    expect(expectedSlots.length).toBeGreaterThan(0)
+    expect(expectedSlots.length).toBeLessThan(requested.length)
+
+    await wrapper.get('#event-name').setValue('名前を変えた日程調整')
+    await chooseDates(wrapper, [lastDate, newDate])
+    await clickButton(wrapper, '変更を保存')
+
+    await vi.waitFor(() =>
+      expect(router.currentRoute.value.name).toBe('DraftEventDetail')
+    )
+    expect(patches(requests)).toHaveLength(1)
+    expect(patches(requests)[0].body).toEqual({
+      name: '名前を変えた日程調整',
+      additionalCandidateSlots: expectedSlots
+    })
+    const saved = context.state.draftEvents.find(
+      (item) => item.draftEventId === draft.draftEventId
+    )!
+    expect(saved.deadline).toBe(before.deadline)
+    expect(saved.candidateSlots.slice(0, before.candidateSlots.length)).toEqual(
+      before.candidateSlots
+    )
+    expect(
+      context.state.availabilities.filter(
+        (answer) => answer.draftEventId === draft.draftEventId
+      )
+    ).toEqual(answersBefore)
+  })
+
+  // 足す操作と外す操作を1回の保存に混ぜると，足した分だけが送られない不具合を見逃すため分ける．
+  it.each(['adding', 'removing'] as const)(
+    'sends and saves the other fields changed on the page, %s an invitee',
+    async (operation) => {
+      const draft = editable()
+      const [first, second, added] = context.state.users.map(
+        (user) => user.userId
+      )
+      draft.invitees = [first, second]
+      const before = structuredClone(draft)
+      const { wrapper, router, requests } = await openEditor(
+        `/draft-events/${draft.draftEventId}/edit`
+      )
+      await wrapper.get('#event-desc').setValue('変えた概要')
+      await wrapper.get('#deadline').setValue('2026-12-24')
+      await wrapper.get('#open-flag').setValue(!before.open)
+      if (operation === 'adding') {
+        wrapper
+          .findAllComponents(SelectMenu)
+          .find((menu) => menu.props('label') === 'ユーザーを追加')!
+          .vm.$emit('select', { id: added, name: '' })
+        await wrapper.vm.$nextTick()
+      } else {
+        await wrapper.findAll('.rounded-full button').at(-1)!.trigger('click')
+      }
+      await clickButton(wrapper, '変更を保存')
+
+      await vi.waitFor(() =>
+        expect(router.currentRoute.value.name).toBe('DraftEventDetail')
+      )
+      const changes = {
+        description: '変えた概要',
+        deadline: '2026-12-24T23:59:59+09:00',
+        open: !before.open,
+        invitees: operation === 'adding' ? [first, second, added] : [first]
+      }
+      expect(patches(requests).map((item) => item.body)).toEqual([changes])
+      expect(
+        context.state.draftEvents.find(
+          (item) => item.draftEventId === draft.draftEventId
+        )
+      ).toEqual({ ...before, ...changes, updatedAt: expect.any(String) })
+    }
+  )
+
+  it('returns to the manage page when opened from it', async () => {
+    const draft = editable()
+    const { wrapper, router } = await openEditor(
+      `/draft-events/${draft.draftEventId}/edit?from=manage`
+    )
+    await wrapper.get('#event-name').setValue('管理画面から編集')
+    await clickButton(wrapper, '変更を保存')
+    await vi.waitFor(() =>
+      expect(router.currentRoute.value.name).toBe('DraftEventManage')
+    )
+  })
+
+  it('does not send a request when nothing changed', async () => {
+    const draft = editable()
+    const { wrapper, router, requests } = await openEditor(
+      `/draft-events/${draft.draftEventId}/edit?from=unknown`
+    )
+    await clickButton(wrapper, '変更を保存')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('変更がありません'))
+    expect(patches(requests)).toHaveLength(0)
+    expect(router.currentRoute.value.name).toBe('EditDraftEvent')
+  })
+
+  it.each([400, 403, 500])(
+    'stays on the page with the input kept when the update fails with %i',
+    async (status) => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      environment.server.use(
+        http.patch(mockApiUrl('/draft-events/:id'), () =>
+          HttpResponse.json({ message: `失敗${status}` }, { status })
+        )
+      )
+      const draft = editable()
+      const { wrapper, router } = await openEditor(
+        `/draft-events/${draft.draftEventId}/edit`
+      )
+      await wrapper.get('#event-name').setValue('保存できない名前')
+      await clickButton(wrapper, '変更を保存')
+      await vi.waitFor(() =>
+        expect(wrapper.text()).toContain(`保存に失敗しました: 失敗${status}`)
+      )
+      expect(router.currentRoute.value.name).toBe('EditDraftEvent')
+      expect(wrapper.get('#event-name').element.value).toBe('保存できない名前')
+      expect(
+        context.state.draftEvents.find(
+          (item) => item.draftEventId === draft.draftEventId
+        )!.name
+      ).toBe(draft.name)
+    }
+  )
+})
+
+describe('mock reset after PATCH (P8)', () => {
+  it('restores the original draft on reset', async () => {
+    const draft = editable()
+    const originalName = draft.name
+    const response = await fetch(
+      mockApiUrl(`/draft-events/${draft.draftEventId}`),
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'リセットで戻る' })
+      }
+    )
+    expect(response.status).toBe(200)
+    environment.reset({ scenario: 'default' })
+    expect(
+      context.state.draftEvents.find(
+        (item) => item.draftEventId === draft.draftEventId
+      )?.name
+    ).toBe(originalName)
   })
 })

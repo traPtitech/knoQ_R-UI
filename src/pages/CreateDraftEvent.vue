@@ -30,7 +30,7 @@ watch(
 )
 
 const onSubmit = async () => {
-  errors.value = validateDraftEventForm(form.value)
+  errors.value = validateDraftEventForm(form.value, 'create')
   if (Object.keys(errors.value).length > 0) {
     statusMessage.value = '入力内容を確認してください'
     isError.value = true
@@ -57,6 +57,7 @@ const onSubmit = async () => {
     <h2 h2>日程調整を作成する</h2>
     <DraftEventForm
       v-model="form"
+      mode="create"
       submit-label="日程調整を作成"
       :errors="errors"
       :submitting="isSubmitting"

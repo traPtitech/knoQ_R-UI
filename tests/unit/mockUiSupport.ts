@@ -61,6 +61,7 @@ export const mountPage = async (
       { path: '/draft-events/new', name: 'create_draft_event', component },
       { path: '/draft-events/:id', name: 'DraftEventDetail', component },
       { path: '/draft-events/:id/manage', name: 'DraftEventManage', component },
+      { path: '/draft-events/:id/edit', name: 'EditDraftEvent', component },
       { path: '/events/new', name: 'create_event', component },
       { path: '/events/:id', name: 'event_detail', component },
       { path: '/:pathMatch(.*)*', component }
