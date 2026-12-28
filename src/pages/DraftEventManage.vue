@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { ref, onMounted, computed } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import UserIcon from '/@/components/UI/UserIcon.vue'
 import InputField from '/@/components/UI/Form/InputField.vue'
 import PrimaryButton from '/@/components/UI/Button/PrimaryButton.vue'
@@ -10,6 +10,7 @@ import { useSchedulingResults } from '/@/features/draft-event/composables/useSch
 import { usePendingEventCreationStore } from '/@/features/draft-event/stores/pendingEventCreation'
 import { useUsers } from '/@/features/user/composables/useUsers'
 import { useMe } from '/@/features/user/composables/useMe'
+import { canEditDraftEvent } from '/@/features/draft-event/permissions'
 
 const route = useRoute()
 const router = useRouter()
@@ -59,6 +60,12 @@ const isAdmin = computed(() => {
   if (!currentDraftEvent.value || !me.value?.userId) return false
   return currentDraftEvent.value.admins.includes(me.value.userId)
 })
+
+const canEdit = computed(
+  () =>
+    !!currentDraftEvent.value &&
+    canEditDraftEvent(currentDraftEvent.value, me.value?.userId, Date.now())
+)
 
 const isConfirmed = computed(
   () => currentDraftEvent.value?.status === 'confirmed'
@@ -186,35 +193,50 @@ const confirmedRangeLabel = computed(() => {
       この画面は管理者のみ閲覧できます。
     </div>
     <div v-else class="grid gap-6">
-      <div class="flex items-center justify-between">
-        <div class="grid gap-1">
-          <p class="text-xs text-text-secondary">管理画面</p>
-          <h2 h2>{{ currentDraftEvent.name }}</h2>
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div class="flex items-end gap-3">
+          <div class="grid gap-1">
+            <p class="text-xs text-text-secondary">管理画面</p>
+            <h2 h2>{{ currentDraftEvent.name }}</h2>
+          </div>
+          <div
+            mb-2
+            shrink-0
+            b-1
+            rounded-md
+            b-solid
+            px-2.5
+            py-1
+            text-xs
+            fw-500
+            tracking-wide
+            :class="
+              isConfirmed
+                ? 'bg-status-confirmed/10 text-status-confirmed b-status-confirmed/20'
+                : 'bg-status-accepting/10 text-status-accepting b-status-accepting/30'
+            "
+          >
+            {{
+              isConfirmed
+                ? '確定済'
+                : currentDraftEvent.status === 'open'
+                  ? '受付中'
+                  : '締切'
+            }}
+          </div>
         </div>
-        <div
-          shrink-0
-          b-1
-          rounded-md
-          b-solid
-          px-2.5
-          py-1
-          text-xs
-          fw-500
-          tracking-wide
-          :class="
-            isConfirmed
-              ? 'bg-status-confirmed/10 text-status-confirmed b-status-confirmed/20'
-              : 'bg-status-accepting/10 text-status-accepting b-status-accepting/30'
-          "
+        <RouterLink
+          v-if="canEdit"
+          :to="{
+            name: 'EditDraftEvent',
+            params: { id: draftEventId },
+            query: { from: 'manage' }
+          }"
+          class="flex btn-secondary items-center gap-1"
         >
-          {{
-            isConfirmed
-              ? '確定済'
-              : currentDraftEvent.status === 'open'
-                ? '受付中'
-                : '締切'
-          }}
-        </div>
+          <span i-mdi:pencil class="block" />
+          編集
+        </RouterLink>
       </div>
 
       <div grid gap-4 card>

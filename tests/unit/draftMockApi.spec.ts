@@ -390,18 +390,185 @@ describe('draft-event HTTP contract', () => {
   })
 })
 
+describe('draft-event PATCH', () => {
+  const editableDraft = () =>
+    context.state.draftEvents.find(
+      (draft) =>
+        draft.status === 'open' &&
+        Date.parse(draft.deadline) > Date.parse(context.options.now) &&
+        context.state.availabilities.some(
+          (answer) => answer.draftEventId === draft.draftEventId
+        )
+    )!
+
+  it('updates only the sent fields and appends new candidates with server IDs', async () => {
+    const draft = editableDraft()
+    const before = structuredClone(draft)
+    const answersBefore = structuredClone(
+      context.state.availabilities.filter(
+        (answer) => answer.draftEventId === draft.draftEventId
+      )
+    )
+    const existing = draft.candidateSlots[0]
+    const toUtc = (value: string) => new Date(Date.parse(value)).toISOString()
+    const fresh = {
+      timeStart: '2026-12-01T09:00:00+09:00',
+      timeEnd: '2026-12-01T09:30:00+09:00'
+    }
+    const response = await request(
+      `/draft-events/${draft.draftEventId}`,
+      'PATCH',
+      {
+        name: '名前だけ変える',
+        additionalCandidateSlots: [
+          // 既存と同時刻で，オフセット表記だけが違う枠は追加しない．
+          {
+            timeStart: toUtc(existing.timeStart),
+            timeEnd: toUtc(existing.timeEnd)
+          },
+          fresh,
+          fresh,
+          { ...fresh, slotId: 'client-slot' }
+        ]
+      }
+    )
+    expect(response.status).toBe(200)
+    const updated: ResponseDraftEventDetail = await response.json()
+    expect(updated).toMatchObject({
+      name: '名前だけ変える',
+      description: before.description,
+      open: before.open,
+      deadline: before.deadline,
+      invitees: before.invitees,
+      admins: before.admins,
+      status: 'open'
+    })
+    expect(
+      updated.candidateSlots.slice(0, before.candidateSlots.length)
+    ).toEqual(before.candidateSlots)
+    const added = updated.candidateSlots.slice(before.candidateSlots.length)
+    expect(added).toHaveLength(1)
+    expect(added[0]).toMatchObject(fresh)
+    expect(added[0].slotId).not.toBe('client-slot')
+    expect(
+      before.candidateSlots.some((slot) => slot.slotId === added[0].slotId)
+    ).toBe(false)
+    expect(await read(`/draft-events/${draft.draftEventId}`)).toEqual(updated)
+    expect(
+      await read(`/draft-events/${draft.draftEventId}/availabilities`)
+    ).toEqual(answersBefore)
+    const results = await read<ResponseSchedulingResults>(
+      `/draft-events/${draft.draftEventId}/scheduling-results`
+    )
+    expect(
+      results.results.find((result) => result.slotId === added[0].slotId)
+    ).toMatchObject({ availableCount: 0, availableUsers: [] })
+  })
+
+  it('updates description, open, deadline and invitees, deduplicating invitees', async () => {
+    const draft = editableDraft()
+    const invitee = context.state.users[5].userId
+    const wasOpen = draft.open
+    const response = await request(
+      `/draft-events/${draft.draftEventId}`,
+      'PATCH',
+      {
+        description: '',
+        open: !wasOpen,
+        deadline: '2026-12-24T23:59:59+09:00',
+        invitees: [invitee, invitee]
+      }
+    )
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      description: '',
+      open: !wasOpen,
+      deadline: '2026-12-24T23:59:59+09:00',
+      invitees: [invitee]
+    })
+  })
+
+  it('rejects closed, confirmed, and just-expired drafts with 403 without mutating them', async () => {
+    const created = await create()
+    context.state.draftEvents.find(
+      (draft) => draft.draftEventId === created.draftEventId
+    )!.deadline = context.options.now
+    const targets = [
+      context.state.draftEvents.find((draft) => draft.status === 'closed')!,
+      context.state.draftEvents.find((draft) => draft.status === 'confirmed')!,
+      context.state.draftEvents.find(
+        (draft) => draft.draftEventId === created.draftEventId
+      )!
+    ]
+    const before = structuredClone(context.state)
+    for (const draft of targets) {
+      const response = await request(
+        `/draft-events/${draft.draftEventId}`,
+        'PATCH',
+        { name: '変更できない' }
+      )
+      expect(response.status).toBe(403)
+    }
+    expect(context.state).toEqual(before)
+  })
+
+  it('returns 404 for a missing draft and 400 for invalid bodies or unknown users without mutating data', async () => {
+    const draft = editableDraft()
+    const before = structuredClone(context.state)
+    expect(
+      (await request('/draft-events/missing', 'PATCH', { name: 'x' })).status
+    ).toBe(404)
+    for (const body of [
+      { name: '   ' },
+      { invitees: ['missing-user'] },
+      {
+        additionalCandidateSlots: [
+          {
+            timeStart: '2026-12-01T10:00:00+09:00',
+            timeEnd: '2026-12-01T09:00:00+09:00'
+          }
+        ]
+      },
+      { deadline: 'not-a-date' }
+    ]) {
+      const response = await request(
+        `/draft-events/${draft.draftEventId}`,
+        'PATCH',
+        body
+      )
+      expect(response.status).toBe(400)
+    }
+    expect(context.state).toEqual(before)
+  })
+
+  it('updates the current draft through useDraftEvents and rejects failures', async () => {
+    const { useDraftEvents } =
+      await import('/@/features/draft-event/composables/useDraftEvents')
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const draft = editableDraft()
+    const drafts = useDraftEvents()
+    const result = await drafts.updateDraftEvent(draft.draftEventId, {
+      name: 'composable経由'
+    })
+    expect(result.name).toBe('composable経由')
+    expect(drafts.currentDraftEvent.value?.name).toBe('composable経由')
+    await expect(
+      drafts.updateDraftEvent('missing', { name: 'x' })
+    ).rejects.toThrow()
+    expect(drafts.error.value).toBe('日程調整の更新に失敗しました')
+    expect(drafts.isLoading.value).toBe(false)
+  })
+})
+
 describe('draft-event HTTP composables', () => {
   it('uses HTTP for draft, availability, and scheduling composables', async () => {
     // openapi-fetch captures fetch on construction, so imports follow server.listen().
-    const { useDraftEvents } = await import(
-      '/@/features/draft-event/composables/useDraftEvents'
-    )
-    const { useAvailability } = await import(
-      '/@/features/draft-event/composables/useAvailability'
-    )
-    const { useSchedulingResults } = await import(
-      '/@/features/draft-event/composables/useSchedulingResults'
-    )
+    const { useDraftEvents } =
+      await import('/@/features/draft-event/composables/useDraftEvents')
+    const { useAvailability } =
+      await import('/@/features/draft-event/composables/useAvailability')
+    const { useSchedulingResults } =
+      await import('/@/features/draft-event/composables/useSchedulingResults')
     const drafts = useDraftEvents()
     const answers = useAvailability()
     const results = useSchedulingResults()
@@ -451,15 +618,12 @@ describe('draft-event HTTP composables', () => {
 
   it('sets read errors and rejects failed mutations, including an empty HTTP error body', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    const { useDraftEvents } = await import(
-      '/@/features/draft-event/composables/useDraftEvents'
-    )
-    const { useAvailability } = await import(
-      '/@/features/draft-event/composables/useAvailability'
-    )
-    const { useSchedulingResults } = await import(
-      '/@/features/draft-event/composables/useSchedulingResults'
-    )
+    const { useDraftEvents } =
+      await import('/@/features/draft-event/composables/useDraftEvents')
+    const { useAvailability } =
+      await import('/@/features/draft-event/composables/useAvailability')
+    const { useSchedulingResults } =
+      await import('/@/features/draft-event/composables/useSchedulingResults')
     const drafts = useDraftEvents()
     const answers = useAvailability()
     const results = useSchedulingResults()

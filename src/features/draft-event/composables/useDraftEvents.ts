@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import type {
   RequestDraftEvent,
+  RequestDraftEventUpdate,
   ResponseDraftEvent,
   ResponseDraftEventDetail
 } from '/@/features/draft-event/types'
@@ -77,6 +78,35 @@ export const useDraftEvents = () => {
     }
   }
 
+  const updateDraftEvent = async (
+    id: string,
+    body: RequestDraftEventUpdate
+  ) => {
+    isLoading.value = true
+    error.value = null
+    try {
+      const {
+        data: result,
+        error: apiError,
+        response
+      } = await draftApiClient.PATCH('/draft-events/{id}', {
+        params: { path: { id } },
+        body
+      })
+      if (!response.ok)
+        throw new Error(apiError?.message ?? '通信に失敗しました')
+      if (!result) throw new Error('日程調整の応答がありません')
+      currentDraftEvent.value = result
+      return result
+    } catch (e) {
+      error.value = '日程調整の更新に失敗しました'
+      console.error(e)
+      throw e
+    } finally {
+      isLoading.value = false
+    }
+  }
+
   const deleteDraftEvent = async (id: string) => {
     isLoading.value = true
     error.value = null
@@ -134,6 +164,7 @@ export const useDraftEvents = () => {
     getDraftEvents,
     getDraftEvent,
     createDraftEvent,
+    updateDraftEvent,
     deleteDraftEvent,
     confirmDraftEvent
   }

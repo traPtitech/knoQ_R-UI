@@ -98,7 +98,7 @@ afterAll(() => mocks.server.close())
 
 ## 対応範囲と診断を確認する
 
-日程調整は一覧・詳細・作成・削除・確定・回答取得保存・集計に対応します．通常APIはGETの`/users`，`/users/me`，`/groups`，`/groups/{groupID}`，`/rooms`，`/events`，`/events/{eventID}`とPOSTの`/events`を扱います．ユーザーアイコンもローカルで応答します．
+日程調整は一覧・詳細・作成・更新・削除・確定・回答取得保存・集計に対応します．更新（PATCH）は受付中かつ締切前だけを受け付け，締切の判定には基準日時を使います．通常APIはGETの`/users`，`/users/me`，`/groups`，`/groups/{groupID}`，`/rooms`，`/events`，`/events/{eventID}`とPOSTの`/events`を扱います．ユーザーアイコンもローカルで応答します．
 
 未定義APIは`[MSW] Unhandled mock API`をConsoleへ出し，通信を失敗させます．部屋の登録削除，参加予定更新，iCalなどは未対応です．イベント検索の`q`構文は400，部屋の`freeTimes`・`sharedTimes`は省略しています．認証・認可の再現も含みません．
 

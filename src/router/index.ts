@@ -94,6 +94,11 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('../pages/DraftEventManage.vue')
   },
   {
+    path: '/draft-events/:id/edit',
+    name: 'EditDraftEvent',
+    component: () => import('/@/pages/EditDraftEvent.vue')
+  },
+  {
     path: '/search',
     name: 'search',
     component: SearchPage
